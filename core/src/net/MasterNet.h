@@ -115,6 +115,11 @@ public:
                        const std::string& transferId)> onClipboardImageRequest;
     std::function<void(const std::string& fromPeerId, const std::string& fromPeerIp,
                        const std::string& transferId)> onClipboardRichRequest;
+    // Peer ids lost during the last poll (heartbeat timeout or an explicit
+    // SwitchOut from a shutting-down slave). The host must drain these on its
+    // poll thread AFTER poll() returns: poll() runs under the host state lock,
+    // so synchronous callbacks here would deadlock it.
+    std::vector<std::string> drainLostPeers();
 
     std::vector<Peer>& peers() { return m_peers; }
     const std::vector<Peer>& peers() const { return m_peers; }
@@ -143,6 +148,7 @@ private:
     uint16_t m_pendingMoveX = 0;
     uint16_t m_pendingMoveY = 0;
     std::string m_focusPeerId;
+    std::vector<std::string> m_lostPeers;
     bool m_running = false;
     std::string m_peerId = "master";
     bool m_kcpOverride = false;

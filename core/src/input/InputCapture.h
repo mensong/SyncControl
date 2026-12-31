@@ -61,6 +61,9 @@ public:
     // Called on secure-desktop transitions. While the UAC/lock desktop is
     // active the hooks cannot see input, so remote focus must be released.
     void setSecureDesktop(bool secure);
+    // Releases remote focus when the focused peer is lost (slave exited or
+    // timed out). No-op when the focus is local or on a different peer.
+    void releaseRemoteFocus(const std::string& peerId);
 
 private:
     enum class Focus {

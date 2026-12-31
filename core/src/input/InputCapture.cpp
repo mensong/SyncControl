@@ -421,6 +421,15 @@ void InputCapture::setSecureDesktop(bool secure) {
     }
 }
 
+void InputCapture::releaseRemoteFocus(const std::string& peerId) {
+    if (m_focus != Focus::Remote || m_focusPeerId != peerId) {
+        return;
+    }
+    Logger::write("input: peer lost, returning to local center peer=" + peerId);
+    releaseRemoteHotkeyModifiers();
+    returnToLocalCenter();
+}
+
 int InputCapture::innerDistanceFromEdge(Edge edge, int x, int y, int screenW,
                                         int screenH) {
     switch (edge) {

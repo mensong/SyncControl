@@ -2296,12 +2296,21 @@ void Service::run() {
 
         processIpcCommands();
         const uint64_t nowMs = GetTickCount64();
+        std::vector<std::string> lostPeers;
         {
             std::lock_guard<std::mutex> lock(m_stateMutex);
             if (m_role == "master" && m_master) {
                 m_master->poll(nowMs);
+                // Draining here keeps the release below outside m_stateMutex:
+                // the release path locks it again via handleClipboardSync.
+                lostPeers = m_master->drainLostPeers();
             } else if (m_role == "slave" && m_slave) {
                 m_slave->poll(nowMs);
+            }
+        }
+        for (const std::string& peerId : lostPeers) {
+            if (m_inputCapture) {
+                m_inputCapture->releaseRemoteFocus(peerId);
             }
         }
         Sleep(5);

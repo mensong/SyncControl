@@ -144,8 +144,22 @@ void SlaveNet::setKcpOverride(const KcpParameters& parameters) {
     }
 }
 
+void SlaveNet::notifySwitchOutToMasters() {
+    const Message message{MessageType::SwitchOut, {}};
+    for (Peer& peer : m_peers) {
+        if (sendKcpFrame(peer, message)) {
+            // KCP only flushes on poll; this may be the last packet before
+            // stop, so push it out immediately.
+            peer.kcp->flush();
+        }
+    }
+}
+
 void SlaveNet::disconnectAll() {
     std::lock_guard<std::recursive_mutex> lock(m_networkMutex);
+    if (m_inputActive) {
+        notifySwitchOutToMasters();
+    }
     if (!m_peers.empty()) {
         Logger::write("slave: disconnected all masters for key re-authentication");
     }
@@ -170,6 +184,11 @@ SlaveNet::MouseStats SlaveNet::mouseStats() const {
 void SlaveNet::stop() {
     std::lock_guard<std::recursive_mutex> lock(m_networkMutex);
     m_running = false;
+    if (m_inputActive) {
+        // The master must restore its cursor now; after this it will only
+        // see a heartbeat timeout.
+        notifySwitchOutToMasters();
+    }
     m_inputActive = false;
     m_peers.clear();
     m_clipboardImages.clear();
@@ -428,6 +447,11 @@ void SlaveNet::handleFrame(Peer& peer, const Message& message, uint64_t nowMs) {
                 if (peer.kcp) {
                     peer.kcp->setParameters(peer.kcpParameters);
                 }
+                // The master only restarts its move sequence counter on a
+                // fresh process, which always re-handshakes; drop the stale
+                // tracking so the first new move re-anchors it.
+                peer.hasMouseSequence = false;
+                peer.expectedMouseSequence = 0;
                 sendHandshakeResponse(peer);
             } else if (!peer.authFailureLogged) {
                 peer.authFailureLogged = true;

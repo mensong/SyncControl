@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <json.hpp>
+#include <utility>
 
 #include "core/Logger.h"
 #include "core/Security.h"
@@ -226,6 +227,11 @@ bool MasterNet::hasPeer(const std::string& id) const {
 void MasterNet::setFocusedPeer(const std::string& id) {
     std::lock_guard<std::recursive_mutex> lock(m_networkMutex);
     m_focusPeerId = id;
+}
+
+std::vector<std::string> MasterNet::drainLostPeers() {
+    std::lock_guard<std::recursive_mutex> lock(m_networkMutex);
+    return std::exchange(m_lostPeers, {});
 }
 
 void MasterNet::setKcpOverride(const KcpParameters& parameters) {
@@ -585,6 +591,7 @@ void MasterNet::poll(uint64_t nowMs) {
 
         if (peer.connected && nowMs - peer.lastSeenMs >= kPeerTimeoutMs) {
             Logger::write("master: peer " + peer.id + " timed out, reconnecting");
+            m_lostPeers.push_back(peer.id);
             resetPeer(peer, nowMs);
         } else if (peer.connected && peer.lastKcpSeenMs != 0 &&
                    nowMs - peer.lastKcpSeenMs >= kKcpLivenessMs) {
@@ -819,6 +826,18 @@ void MasterNet::handleFrame(Peer& peer, const Message& message, uint64_t nowMs) 
                 Logger::write("master: received clipboard rich request peer=" +
                               peer.id + ", transferId=" + transferId);
                 onClipboardRichRequest(peer.id, peer.ip, transferId);
+            }
+            break;
+        }
+        case MessageType::SwitchOut: {
+            // The slave detached input and is exiting; while the message is
+            // fresh, the local cursor must be restored without waiting for
+            // the heartbeat timeout. The host drains m_lostPeers after poll
+            // returns and runs the release there.
+            Logger::write("master: received switch-out peer=" + peer.id);
+            if (peer.id == m_focusPeerId) {
+                m_focusPeerId.clear();
+                m_lostPeers.push_back(peer.id);
             }
             break;
         }

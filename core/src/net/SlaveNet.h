@@ -88,6 +88,9 @@ private:
     Peer* findPeer(const sockaddr_in& endpoint);
     Peer& ensurePeer(const sockaddr_in& endpoint, uint64_t nowMs);
     void removeTimedOutPeers(uint64_t nowMs);
+    // Sends SwitchOut to every connected master and flushes KCP right away;
+    // used while the socket is still open and input detaches.
+    void notifySwitchOutToMasters();
     void receiveUdp(uint64_t nowMs);
     void drainKcp(Peer& peer, uint64_t nowMs);
     void handleFrame(Peer& peer, const Message& message, uint64_t nowMs);
